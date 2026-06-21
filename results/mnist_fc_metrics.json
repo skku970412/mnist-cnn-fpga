@@ -1,0 +1,18 @@
+{
+  "method": "fixed_conv_int8_fc",
+  "epochs": 50,
+  "best_epoch": 21,
+  "train_limit": null,
+  "test_limit": null,
+  "test_correct": 8273,
+  "test_total": 10000,
+  "test_accuracy": 0.8273,
+  "test_loss": 0.5608216163635253,
+  "conv1_shift": 7,
+  "conv2_shift": 9,
+  "sample_count": 100,
+  "sample_accuracy": 0.89,
+  "first_1000_accuracy": 0.82,
+  "simulation_label": 7,
+  "simulation_prediction": 7
+}

@@ -1,0 +1,16 @@
+{
+  "epochs": 3,
+  "train_limit": 20000,
+  "test_limit": 5000,
+  "test_correct": 520,
+  "test_total": 5000,
+  "test_accuracy": 0.104,
+  "test_loss": 27.29903571472168,
+  "conv1_shift": 7,
+  "conv2_shift": 9,
+  "sample_count": 50,
+  "sample_accuracy": 0.1,
+  "first_1000_accuracy": 0.094,
+  "simulation_label": 9,
+  "simulation_prediction": 9
+}
