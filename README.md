@@ -1,7 +1,16 @@
-# MNIST CNN FPGA 가속기
+# MNIST CNN 가속기 · Verilog와 Artix-7
 
-카메라 없이 UART로 MNIST 이미지를 입력받아 FPGA에서 직접 추론하는 Verilog CNN 가속기입니다.  
-대상 보드는 Nexys4 DDR / Artix-7 `xc7a100tcsg324-1`이며, Vivado 2024.2에서 시뮬레이션, 합성, 배치배선, bitstream 생성, 실제 보드 UART 평가까지 진행했습니다.
+Nexys4 DDR 보드가 UART로 받은 28×28 손글씨 이미지를 분류합니다. 합성곱과 완전연결 계층의 곱셈·누산을 병렬화하면서 **100 MHz 기준 연산 시간을 8.938 ms에서 0.675 ms로** 줄였습니다.
+
+| 무엇을 검증했나 | 관찰 결과 |
+| --- | --- |
+| RTL이 고정소수점 모델과 같은 답을 내는가 | 보드와 Python의 예측이 100개 모두 일치 |
+| 정답 숫자를 맞혔는가 | 보드 표본 100개 중 89개, Python 전체 평가 10,000개 중 8,273개 정답 |
+| 전송을 포함하면 얼마나 걸리는가 | 연산 67,477사이클, UART 왕복 포함 평균 80.353 ms |
+
+[보드 측정 CSV](results/mnist_board_accuracy_100_conv1k9_conv2out16_fc10_profile.csv) · [연산 코어](rtl/mnist_cnn_core.v) · [테스트 결과](results/test_results.md) · [보드 연결](docs/board_bringup.md)
+
+처음 실행할 때는 [고정소수점 검증 코드](tools/verify_mem_model.py)부터 확인하세요. RTL 시뮬레이션, 합성, 보드 실험 순서는 [실행 방법](#실행-방법)에 있습니다.
 
 ## 결과 요약
 
@@ -40,7 +49,7 @@ UART / .mem image
   -> 7-segment display / UART result
 ```
 
-현재 RTL은 단순 데모가 아니라 실제 MNIST test image와 학습된 fixed-point weight를 사용합니다. 입력 이미지는 UART packet으로 로드할 수 있고, valid packet 수신 후 자동으로 CNN inference가 시작됩니다. 추론 결과는 UART와 8-digit 7-segment display로 출력됩니다.
+RTL은 MNIST 테스트 이미지와 학습된 고정소수점 가중치를 사용합니다. 입력 이미지는 UART packet으로 로드할 수 있고, valid packet 수신 후 자동으로 CNN inference가 시작됩니다. 추론 결과는 UART와 8-digit 7-segment display로 출력됩니다.
 
 ## 병렬 MAC 구조
 
@@ -168,16 +177,16 @@ DRC error는 0개입니다. DSP 관련 `DPIP-1`, `DPOP-1`, `DPOP-2`는 DSP input
 
 ## 보드 평가
 
-보드 프로그래밍:
+Vivado 2024.2 명령을 실행할 수 있는 PowerShell에서 저장소 루트를 기준으로 진행합니다. 먼저 아래 실행 방법에 따라 비트스트림을 생성한 뒤 USB/JTAG로 보드를 연결합니다. `COM4`는 연결된 보드의 직렬 포트로 바꾸세요.
 
 ```powershell
-& D:\Xilinx\Vivado\2024.2\bin\vivado.bat -mode batch -source vivado\program_bitstream.tcl
+vivado -mode batch -source vivado\program_bitstream.tcl
 ```
 
 100개 MNIST sample 평가:
 
 ```powershell
-python tools\evaluate_board_mnist.py COM4 --limit 100 --out results\mnist_board_accuracy_100_conv1k9_conv2out16_fc10_profile.csv
+python tools\evaluate_board_mnist.py COM4 --limit 100 --out results\board_local.csv
 ```
 
 최종 결과:
@@ -199,19 +208,19 @@ python tools\verify_mem_model.py
 Vivado XSim regression:
 
 ```powershell
-& D:\Xilinx\Vivado\2024.2\bin\vivado.bat -mode batch -source vivado\run_xsim.tcl
+vivado -mode batch -source vivado\run_xsim.tcl
 ```
 
 UVM-lite verification:
 
 ```powershell
-& D:\Xilinx\Vivado\2024.2\bin\vivado.bat -mode batch -source vivado\run_uvm_lite.tcl
+vivado -mode batch -source vivado\run_uvm_lite.tcl
 ```
 
 Synthesis / implementation / bitstream:
 
 ```powershell
-& D:\Xilinx\Vivado\2024.2\bin\vivado.bat -mode batch -source vivado\run_synth.tcl
+vivado -mode batch -source vivado\run_synth.tcl
 ```
 
 ## 주요 파일
@@ -244,7 +253,7 @@ vivado/program_bitstream.tcl          Board programming
 
 ## 한계와 다음 확장
 
-- 전체 MNIST test accuracy는 82.73%이므로 고정밀 98%급 CNN이 아니라, FPGA 구조와 검증 흐름을 보여주는 compact accelerator입니다.
+- 고정된 특징 추출기와 학습한 FC 계층을 사용합니다. 전체 MNIST 테스트 정확도는 Python 모델 기준 82.73%입니다.
 - UART 115200 baud 전송 시간이 board round-trip latency 대부분을 차지합니다. 실제 CNN compute는 0.675 ms 수준입니다.
 - Conv2 FSM scheduling을 II=1 valid pipeline으로 바꾸거나 더 많은 tap lane을 넣으면 추가 성능 개선이 가능합니다.
-- 카메라 입력, VGA/HDMI 출력, AXI-stream/AXI DMA를 붙이면 더 완성도 높은 SoC/포트폴리오 프로젝트로 확장할 수 있습니다.
+- 카메라 입력, VGA/HDMI 출력, AXI-stream/AXI DMA를 붙이면 보드 입출력 경로를 확장할 수 있습니다.
